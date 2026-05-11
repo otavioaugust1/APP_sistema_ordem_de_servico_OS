@@ -1,0 +1,205 @@
+{% extends 'base.html' %}
+{% block title %}Kanban{% endblock %}
+{% block page_title %}Kanban Board{% endblock %}
+
+{% block content %}
+<div class="kanban-board">
+  {% set columns = [
+    ('backlog', 'Backlog', 'col-muted', cols.backlog),
+    ('em_andamento', 'Em Andamento', 'col-blue', cols.em_andamento),
+    ('revisao', 'Revisão', 'col-yellow', cols.revisao),
+    ('concluido', 'Concluído', 'col-green', cols.concluido),
+  ] %}
+
+  {% for col_id, col_name, col_class, tasks_list in columns %}
+  <div class="kanban-col" data-col="{{ col_id }}">
+    <div class="kanban-col-header {{ col_class }}">
+      <span class="kanban-col-name">{{ col_name }}</span>
+      <span class="kanban-col-count">{{ tasks_list|length }}</span>
+    </div>
+    <div class="kanban-cards" id="col-{{ col_id }}" ondrop="drop(event, '{{ col_id }}')" ondragover="allowDrop(event)" ondragenter="dragEnter(event)">
+      {% for t in tasks_list %}
+      <div class="kanban-card {% if t.is_overdue %}card-overdue{% endif %} card-priority-{{ t.priority }}"
+           draggable="true"
+           ondragstart="dragStart(event, {{ t.id }})"
+           ondragend="dragEnd(event)">
+        <div class="card-card-top">
+          <span class="mono text-xs text-muted">{{ t.os_number }}</span>
+          <span class="priority-badge priority-badge-{{ t.priority }}">{{ t.priority_label }}</span>
+        </div>
+        <a href="{{ url_for('task_detail', task_id=t.id) }}" class="kanban-card-title">{{ t.title }}</a>
+        {% if t.category %}
+        <span class="category-chip">{{ t.category }}</span>
+        {% endif %}
+        <div class="kanban-card-footer">
+          {% if t.responsible %}
+          <div class="avatar-xs" style="background: {{ t.responsible.avatar_color }}" title="{{ t.responsible.name }}">{{ t.responsible.initials }}</div>
+          {% else %}
+          <div class="avatar-xs av-empty">?</div>
+          {% endif %}
+
+          {% if t.deadline %}
+          <span class="deadline-chip {% if t.is_overdue %}deadline-danger{% elif t.days_remaining is not none and t.days_remaining <= 2 %}deadline-warn{% endif %}">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            {{ t.deadline.strftime('%d/%m') }}
+          </span>
+          {% endif %}
+
+          {% if t.comments|length > 0 %}
+          <span class="comment-count">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            {{ t.comments|length }}
+          </span>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+
+      {% if not tasks_list %}
+      <div class="kanban-empty">Nenhuma OS</div>
+      {% endif %}
+    </div>
+
+    {% if col_id == 'backlog' %}
+    <a href="{{ url_for('task_new') }}" class="kanban-add-btn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Adicionar OS
+    </a>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+<div class="kanban-legend">
+  <span class="legend-title">Prioridade:</span>
+  <span class="priority-dot priority-baixa"></span> Baixa
+  <span class="priority-dot priority-media"></span> Média
+  <span class="priority-dot priority-alta"></span> Alta
+  <span class="priority-dot priority-urgente"></span> Urgente
+  &nbsp;·&nbsp;
+  <span style="font-size:.75rem;opacity:.6">Arraste os cards para mover entre colunas</span>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+.card-priority-baixa {
+  border-left: 4px solid var(--muted) !important;
+  box-shadow: 0 0 0 1px rgba(72,79,88,.35), 0 2px 8px rgba(72,79,88,.1) !important;
+}
+.card-priority-media {
+  border-left: 4px solid var(--blue) !important;
+  box-shadow: 0 0 0 1px rgba(74,142,232,.3), 0 2px 8px rgba(74,142,232,.12) !important;
+}
+.card-priority-alta {
+  border-left: 4px solid var(--yellow) !important;
+  box-shadow: 0 0 0 1px rgba(210,153,34,.35), 0 2px 8px rgba(210,153,34,.15) !important;
+}
+.card-urgente, .card-priority-urgente {
+  border-left: 4px solid var(--red) !important;
+  background: var(--bg-3) !important;
+  box-shadow: 0 0 0 1px rgba(218,54,51,.35), 0 2px 8px rgba(218,54,51,.15) !important;
+  animation: urgente-pulse 2s ease-in-out infinite;
+}
+@keyframes urgente-pulse {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(218,54,51,.35), 0 2px 8px rgba(218,54,51,.15); }
+  50%       { box-shadow: 0 0 0 2px rgba(218,54,51,.7), 0 2px 14px rgba(218,54,51,.3); }
+}
+
+/* ── Priority badges ── */
+.priority-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: .62rem;
+  font-weight: 700;
+  letter-spacing: .05em;
+  border-radius: 4px;
+  padding: 2px 6px;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.priority-badge-baixa  { color: var(--text-3);  background: rgba(72,79,88,.25); }
+.priority-badge-media  { color: var(--blue);    background: rgba(74,142,232,.15); }
+.priority-badge-alta   { color: var(--yellow);  background: rgba(210,153,34,.15); }
+.priority-badge-urgente{ color: #fff;           background: var(--red); }
+.urgente-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: .65rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: #fff;
+  background: #ef4444;
+  border-radius: 4px;
+  padding: 2px 6px;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+</style>
+<script>
+let draggingId = null;
+
+function dragStart(e, taskId) {
+  draggingId = taskId;
+  e.currentTarget.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+}
+
+function dragEnd(e) {
+  e.currentTarget.classList.remove('dragging');
+  document.querySelectorAll('.kanban-cards').forEach(c => c.classList.remove('drag-over'));
+}
+
+function allowDrop(e) { e.preventDefault(); }
+
+function dragEnter(e) {
+  e.preventDefault();
+  const col = e.currentTarget;
+  document.querySelectorAll('.kanban-cards').forEach(c => c.classList.remove('drag-over'));
+  col.classList.add('drag-over');
+}
+
+async function drop(e, newStatus) {
+  e.preventDefault();
+  document.querySelectorAll('.kanban-cards').forEach(c => c.classList.remove('drag-over'));
+  if (!draggingId) return;
+
+  try {
+    const r = await fetch(`/task/${draggingId}/status`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({status: newStatus})
+    });
+    if (r.ok) {
+      // Move card in DOM
+      const card = document.querySelector(`[ondragstart*="${draggingId}"]`);
+      const target = document.getElementById(`col-${newStatus}`);
+      if (card && target) {
+        target.insertBefore(card, target.querySelector('.kanban-empty') || null);
+        // Update count badges
+        updateColCounts();
+      }
+    }
+  } catch(err) { console.error(err); }
+}
+
+function updateColCounts() {
+  document.querySelectorAll('.kanban-col').forEach(col => {
+    const colId = col.dataset.col;
+    const count = col.querySelectorAll('.kanban-card').length;
+    const badge = col.querySelector('.kanban-col-count');
+    if (badge) badge.textContent = count;
+    const emptyMsg = col.querySelector('.kanban-empty');
+    if (count === 0 && !emptyMsg) {
+      const div = document.createElement('div');
+      div.className = 'kanban-empty';
+      div.textContent = 'Nenhuma OS';
+      col.querySelector('.kanban-cards').appendChild(div);
+    } else if (count > 0 && emptyMsg) {
+      emptyMsg.remove();
+    }
+  });
+}
+</script>
+{% endblock %}

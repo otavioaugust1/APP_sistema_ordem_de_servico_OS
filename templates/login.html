@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+
+{% block auth_content %}
+<div class="login-page">
+  <div class="login-bg">
+    <div class="login-grid"></div>
+  </div>
+
+  <div class="login-box">
+    <div class="login-header">
+      <div class="login-logo">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+        </svg>
+      </div>
+      <h1 class="login-title">OS/Dev</h1>
+      <p class="login-subtitle">Sistema de Ordens de Serviço para Desenvolvimento</p>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for cat, msg in messages %}
+      <div class="flash flash-{{ cat }}" style="margin-bottom:1rem">{{ msg }}</div>
+      {% endfor %}
+    {% endif %}
+    {% endwith %}
+
+    <form method="POST" action="{{ url_for('login') }}" class="login-form">
+      <div class="form-group">
+        <label class="form-label">Usuário</label>
+        <input type="text" name="username" class="form-input" placeholder="seu.usuario" required autofocus>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Senha</label>
+        <input type="password" name="password" class="form-input" placeholder="••••••••" required>
+      </div>
+      <label class="checkbox-label">
+        <input type="checkbox" name="remember"> Manter conectado
+      </label>
+      <button type="submit" class="btn btn-primary btn-full">Entrar</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

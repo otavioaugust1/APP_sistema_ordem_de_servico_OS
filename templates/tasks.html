@@ -1,0 +1,223 @@
+{% extends 'base.html' %}
+{% block title %}Ordens de Serviço{% endblock %}
+{% block page_title %}Ordens de Serviço{% endblock %}
+
+{% block content %}
+<!-- FILTERS -->
+<div class="filters-bar">
+  <form method="GET" action="{{ url_for('tasks') }}" class="filters-form">
+    <input type="text" name="q" value="{{ q }}" placeholder="Buscar por título ou OS..." class="form-input filter-search">
+
+    <select name="status" class="form-select">
+      <option value="">Todos os status</option>
+      <option value="backlog" {% if status_f=='backlog' %}selected{% endif %}>Backlog</option>
+      <option value="em_andamento" {% if status_f=='em_andamento' %}selected{% endif %}>Em Andamento</option>
+      <option value="revisao" {% if status_f=='revisao' %}selected{% endif %}>Revisão</option>
+      <option value="concluido" {% if status_f=='concluido' %}selected{% endif %}>Concluído</option>
+      <option value="cancelado" {% if status_f=='cancelado' %}selected{% endif %}>Cancelado</option>
+    </select>
+
+    <select name="priority" class="form-select">
+      <option value="">Todas as prioridades</option>
+      <option value="urgente" {% if priority_f=='urgente' %}selected{% endif %}>Urgente</option>
+      <option value="alta" {% if priority_f=='alta' %}selected{% endif %}>Alta</option>
+      <option value="media" {% if priority_f=='media' %}selected{% endif %}>Média</option>
+      <option value="baixa" {% if priority_f=='baixa' %}selected{% endif %}>Baixa</option>
+    </select>
+
+    <select name="responsible" class="form-select">
+      <option value="">Todos os responsáveis</option>
+      {% for u in users %}
+      <option value="{{ u.id }}" {% if resp_f == u.id|string %}selected{% endif %}>{{ u.name }}</option>
+      {% endfor %}
+    </select>
+
+    <button type="submit" class="btn btn-secondary btn-sm">Filtrar</button>
+    {% if q or status_f or priority_f or resp_f %}
+    <a href="{{ url_for('tasks') }}" class="btn btn-ghost btn-sm">Limpar</a>
+    {% endif %}
+  </form>
+
+  <a href="{{ url_for('task_new') }}" class="btn btn-primary btn-sm">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    Nova OS
+  </a>
+</div>
+
+<!-- TASKS TABLE -->
+<div class="card" style="padding:0">
+  {% if tasks %}
+  <table class="tasks-table">
+    <thead>
+      <tr>
+        <th class="sortable" data-col="0">OS <span class="sort-icon"></span></th>
+        <th class="sortable" data-col="1">Título <span class="sort-icon"></span></th>
+        <th class="sortable" data-col="2">Status <span class="sort-icon"></span></th>
+        <th class="sortable" data-col="3">Prioridade <span class="sort-icon"></span></th>
+        <th class="sortable" data-col="4">Categoria <span class="sort-icon"></span></th>
+        <th class="sortable" data-col="5">Responsável <span class="sort-icon"></span></th>
+        <th class="sortable" data-col="6">Prazo <span class="sort-icon"></span></th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for t in tasks %}
+      <tr class="{% if t.is_overdue %}row-overdue{% endif %} {% if t.status == 'cancelado' %}row-cancelado{% endif %}">
+        <td class="mono text-muted text-sm">{{ t.os_number }}</td>
+        <td>
+          <a href="{{ url_for('task_detail', task_id=t.id) }}" class="task-link">{{ t.title }}</a>
+          {% if t.comments|length > 0 %}
+          <span class="inline-badge">{{ t.comments|length }} 💬</span>
+          {% endif %}
+        </td>
+        <td><span class="tag tag-{{ t.status }}">{{ t.status_label }}</span></td>
+        <td><span class="tag tag-priority-{{ t.priority }}">{{ t.priority_label }}</span></td>
+        <td><span class="category-chip">{{ t.category }}</span></td>
+        <td>
+          {% if t.responsible %}
+          <div class="flex-center gap-6">
+            <div class="avatar-xs" style="background: {{ t.responsible.avatar_color }}">{{ t.responsible.initials }}</div>
+            <span class="text-sm">{{ t.responsible.name.split()[0] }}</span>
+          </div>
+          {% else %}<span class="text-muted">—</span>{% endif %}
+        </td>
+        <td>
+          {% if t.deadline %}
+          <span class="deadline-text {% if t.is_overdue %}text-danger{% elif t.days_remaining is not none and t.days_remaining <= 2 %}text-warn{% endif %}">
+            {{ t.deadline.strftime('%d/%m/%Y') }}
+            {% if t.is_overdue %}
+            <span class="text-xs">({{ (today - t.deadline).days }}d)</span>
+            {% endif %}
+          </span>
+          {% else %}<span class="text-muted">—</span>{% endif %}
+        </td>
+        <td>
+          <div class="row-actions">
+            <a href="{{ url_for('task_edit', task_id=t.id) }}" class="icon-btn" title="Editar">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+            </a>
+            {% if current_user.role == 'admin' and t.status != 'cancelado' %}
+            <button type="button" class="icon-btn icon-btn-danger" title="Remover/Cancelar"
+              onclick="abrirModalRemover({{ t.id }}, '{{ t.os_number }}')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+            </button>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">
+    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".3"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+    <p>Nenhuma OS encontrada</p>
+    <a href="{{ url_for('task_new') }}" class="btn btn-primary btn-sm">Criar primeira OS</a>
+  </div>
+  {% endif %}
+</div>
+<div class="table-meta">{{ tasks|length }} OS encontrada{{ 's' if tasks|length != 1 }}</div>
+
+<!-- MODAL REMOVER/CANCELAR -->
+{% if current_user.role == 'admin' %}
+<div id="modal-remover" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:999;align-items:center;justify-content:center">
+  <div style="background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.5rem;width:380px;max-width:90vw">
+    <h3 style="margin-bottom:.5rem;font-size:1rem">O que deseja fazer com <span id="modal-os-num"></span>?</h3>
+    <p class="text-muted" style="font-size:.82rem;margin-bottom:1.25rem">Cancelar mantém o registro. Excluir remove permanentemente.</p>
+    <div style="display:flex;gap:.75rem;justify-content:flex-end;flex-wrap:wrap">
+      <button onclick="fecharModal()" class="btn btn-ghost btn-sm">Voltar</button>
+      <form id="form-cancelar" method="POST" style="display:inline">
+        <button type="submit" class="btn btn-secondary btn-sm">Cancelar OS</button>
+      </form>
+      <form id="form-excluir" method="POST" onsubmit="return confirm('Excluir permanentemente?')" style="display:inline">
+        <button type="submit" class="btn btn-danger btn-sm">Excluir</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<style>
+th.sortable {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+th.sortable:hover { color: var(--text); }
+th.sort-asc  .sort-icon::after { content: ' ▲'; font-size: .65rem; opacity: .8; }
+th.sort-desc .sort-icon::after { content: ' ▼'; font-size: .65rem; opacity: .8; }
+th.sortable:not(.sort-asc):not(.sort-desc) .sort-icon::after { content: ' ⇅'; font-size: .65rem; opacity: .3; }
+.row-cancelado { opacity: .55; }
+.row-cancelado td { text-decoration: line-through; color: var(--text-3) !important; }
+.row-cancelado .tag, .row-cancelado .category-chip, .row-cancelado .priority-badge { opacity: .6; text-decoration: none; }
+.row-cancelado a, .row-cancelado .avatar-xs { text-decoration: none; opacity: .7; }
+</style>
+<script>
+(function () {
+  const PRIORITY = { urgente: 0, alta: 1, media: 2, baixa: 3 };
+  const STATUS   = { backlog: 0, em_andamento: 1, revisao: 2, concluido: 3 };
+
+  const table = document.querySelector('.tasks-table');
+  if (!table) return;
+
+  let sortCol = -1, sortAsc = true;
+
+  table.querySelectorAll('th.sortable').forEach(th => {
+    th.addEventListener('click', () => {
+      const col = parseInt(th.dataset.col);
+      if (sortCol === col) { sortAsc = !sortAsc; }
+      else { sortCol = col; sortAsc = true; }
+
+      table.querySelectorAll('th.sortable').forEach(h => h.classList.remove('sort-asc', 'sort-desc'));
+      th.classList.add(sortAsc ? 'sort-asc' : 'sort-desc');
+
+      const tbody = table.querySelector('tbody');
+      const rows  = Array.from(tbody.querySelectorAll('tr'));
+
+      rows.sort((a, b) => {
+        const ca = getCellValue(a, col);
+        const cb = getCellValue(b, col);
+        return sortAsc ? ca.localeCompare(cb, 'pt', {numeric: true}) : cb.localeCompare(ca, 'pt', {numeric: true});
+      });
+
+      rows.forEach(r => tbody.appendChild(r));
+    });
+  });
+
+  function getCellValue(row, col) {
+    const cell = row.cells[col];
+    if (!cell) return '';
+    const text = (cell.innerText || cell.textContent).trim();
+
+    if (col === 3) {
+      const key = Object.keys(PRIORITY).find(k => text.toLowerCase().includes(k));
+      return key ? String(PRIORITY[key]) : '9';
+    }
+    if (col === 2) {
+      const key = Object.keys(STATUS).find(k => text.toLowerCase().replace(/\s/g,'_').includes(k));
+      return key ? String(STATUS[key]) : '9';
+    }
+    if (col === 6) {
+      const m = text.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+      return m ? `${m[3]}${m[2]}${m[1]}` : '99999999';
+    }
+    return text;
+  }
+}());
+
+function abrirModalRemover(taskId, osNum) {
+  document.getElementById('modal-os-num').textContent = osNum;
+  document.getElementById('form-cancelar').action = `/task/${taskId}/cancel`;
+  document.getElementById('form-excluir').action = `/task/${taskId}/delete`;
+  document.getElementById('modal-remover').style.display = 'flex';
+}
+function fecharModal() {
+  document.getElementById('modal-remover').style.display = 'none';
+}
+document.getElementById('modal-remover')?.addEventListener('click', function(e){
+  if (e.target === this) fecharModal();
+});
+</script>
+{% endblock %}

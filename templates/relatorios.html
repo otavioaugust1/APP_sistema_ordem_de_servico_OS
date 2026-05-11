@@ -1,0 +1,312 @@
+{% extends 'base.html' %}
+{% block title %}Relatórios{% endblock %}
+{% block page_title %}Relatórios{% endblock %}
+
+{% block content %}
+<div class="print-actions no-print" style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;margin-bottom:1.25rem">
+  <button onclick="window.print()" class="btn btn-primary btn-sm">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+    Imprimir / PDF
+  </button>
+  <form method="GET" action="{{ url_for('relatorios') }}" style="display:flex;gap:.5rem;align-items:center">
+    <select name="user_id" class="form-select" style="min-width:170px" onchange="this.form.submit()">
+      <option value="">Todos os responsáveis</option>
+      {% for u in users %}
+      <option value="{{ u.id }}" {% if user_f == u.id|string %}selected{% endif %}>{{ u.name }}</option>
+      {% endfor %}
+    </select>
+    {% if user_f %}
+    <a href="{{ url_for('relatorios') }}" class="btn btn-ghost btn-sm">Limpar</a>
+    {% endif %}
+  </form>
+  <span class="text-muted text-xs">
+    Gerado em {{ today.strftime('%d/%m/%Y') }}
+    {% if user_filtrado %} · {{ user_filtrado.name }}{% endif %}
+  </span>
+</div>
+
+<!-- ── CABEÇALHO DE IMPRESSÃO ── -->
+<div class="print-header" style="display:none">
+  <h1 style="font-size:1.3rem;font-weight:700">Relatório de Ordens de Serviço{% if user_filtrado %} — {{ user_filtrado.name }}{% endif %}</h1>
+  <p style="font-size:.8rem;opacity:.6">Gerado em {{ today.strftime('%d/%m/%Y') }} · Sistema OS/Dev</p>
+  <hr style="margin:.75rem 0;border-color:#ccc">
+</div>
+
+<!-- ══ INDICADORES GERAIS ══ -->
+<div class="report-section">
+  <h2 class="report-title">Indicadores Gerais</h2>
+  <div class="report-stats-grid">
+    <div class="report-stat">
+      <span class="report-stat-value">{{ total }}</span>
+      <span class="report-stat-label">Total de OS</span>
+    </div>
+    <div class="report-stat report-stat-green">
+      <span class="report-stat-value">{{ concluidas|length }}</span>
+      <span class="report-stat-label">Concluídas</span>
+    </div>
+    <div class="report-stat report-stat-blue">
+      <span class="report-stat-value">{{ em_aberto|length }}</span>
+      <span class="report-stat-label">Em Aberto</span>
+    </div>
+    <div class="report-stat report-stat-red">
+      <span class="report-stat-value">{{ atrasadas|length }}</span>
+      <span class="report-stat-label">Atrasadas</span>
+    </div>
+    <div class="report-stat report-stat-muted">
+      <span class="report-stat-value">{{ canceladas|length }}</span>
+      <span class="report-stat-label">Canceladas</span>
+    </div>
+    <div class="report-stat report-stat-yellow">
+      <span class="report-stat-value">{{ avg_conclusao if avg_conclusao is not none else '—' }}</span>
+      <span class="report-stat-label">Dias médios p/ conclusão</span>
+    </div>
+  </div>
+</div>
+
+<!-- ══ EM ANDAMENTO E REVISÃO ══ -->
+<div class="report-section">
+  <h2 class="report-title">Em Andamento & Revisão — Tempo Decorrido</h2>
+  {% if em_progresso %}
+  <table class="report-table">
+    <thead>
+      <tr>
+        <th>OS</th>
+        <th>Título</th>
+        <th>Status</th>
+        <th>Prioridade</th>
+        <th>Responsável</th>
+        <th>Criada em</th>
+        <th>Prazo</th>
+        <th>Dias em aberto</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for t in em_progresso|sort(attribute='work_time_days', reverse=True) %}
+      <tr {% if t.is_overdue %}class="row-overdue"{% endif %}>
+        <td class="mono text-xs">{{ t.os_number }}</td>
+        <td>{{ t.title }}</td>
+        <td><span class="tag tag-{{ t.status }}">{{ t.status_label }}</span></td>
+        <td><span class="tag tag-priority-{{ t.priority }}">{{ t.priority_label }}</span></td>
+        <td>{{ t.responsible.name if t.responsible else '—' }}</td>
+        <td class="mono text-xs">{{ t.created_at.strftime('%d/%m/%Y') }}</td>
+        <td class="{% if t.is_overdue %}text-danger{% elif t.days_remaining is not none and t.days_remaining <= 2 %}text-warn{% endif %}">
+          {{ t.deadline.strftime('%d/%m/%Y') if t.deadline else '—' }}
+        </td>
+        <td class="mono {% if t.work_time_days and t.work_time_days > 14 %}text-danger{% elif t.work_time_days and t.work_time_days > 7 %}text-warn{% else %}text-green{% endif %}">
+          {{ t.work_time_days }}d
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="text-muted">Nenhuma OS em andamento ou revisão.</p>
+  {% endif %}
+</div>
+
+<!-- ══ CONCLUÍDAS ══ -->
+<div class="report-section">
+  <h2 class="report-title">OS Concluídas — Tempo de Execução</h2>
+  {% if concluidas %}
+  <table class="report-table">
+    <thead>
+      <tr>
+        <th>OS</th>
+        <th>Título</th>
+        <th>Responsável</th>
+        <th>Criada em</th>
+        <th>Concluída em</th>
+        <th>Dias para conclusão</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for t in concluidas|sort(attribute='completed_at', reverse=True) %}
+      <tr>
+        <td class="mono text-xs">{{ t.os_number }}</td>
+        <td>{{ t.title }}</td>
+        <td>{{ t.responsible.name if t.responsible else '—' }}</td>
+        <td class="mono text-xs">{{ t.created_at.strftime('%d/%m/%Y') }}</td>
+        <td class="mono text-xs text-green">{{ t.completed_at.strftime('%d/%m/%Y') if t.completed_at else '—' }}</td>
+        <td class="mono text-green">{{ t.work_time_days if t.work_time_days is not none else '—' }}{% if t.work_time_days is not none %}d{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="text-muted">Nenhuma OS concluída.</p>
+  {% endif %}
+</div>
+
+<!-- ══ CANCELADAS ══ -->
+{% if canceladas %}
+<div class="report-section">
+  <h2 class="report-title">OS Canceladas</h2>
+  <table class="report-table">
+    <thead>
+      <tr>
+        <th>OS</th>
+        <th>Título</th>
+        <th>Responsável</th>
+        <th>Criada em</th>
+        <th>Cancelada em</th>
+        <th>Dias até cancelamento</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for t in canceladas|sort(attribute='cancelled_at', reverse=True) %}
+      <tr>
+        <td class="mono text-xs">{{ t.os_number }}</td>
+        <td>{{ t.title }}</td>
+        <td>{{ t.responsible.name if t.responsible else '—' }}</td>
+        <td class="mono text-xs">{{ t.created_at.strftime('%d/%m/%Y') }}</td>
+        <td class="mono text-xs text-danger">{{ t.cancelled_at.strftime('%d/%m/%Y') if t.cancelled_at else '—' }}</td>
+        <td class="mono text-muted">{{ t.work_time_days if t.work_time_days is not none else '—' }}{% if t.work_time_days is not none %}d{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<!-- ══ POR RESPONSÁVEL ══ -->
+<div class="report-section">
+  <h2 class="report-title">Desempenho por Responsável</h2>
+  {% if por_responsavel %}
+  <table class="report-table">
+    <thead>
+      <tr>
+        <th>Responsável</th>
+        <th>Total OS</th>
+        <th>Concluídas</th>
+        <th>Em Aberto</th>
+        <th>Taxa conclusão</th>
+        <th>Tempo médio (dias)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in por_responsavel|sort(attribute='concluidas', reverse=True) %}
+      <tr>
+        <td>
+          <div class="flex-center gap-6">
+            <div class="avatar-xs" style="background:{{ r.user.avatar_color }}">{{ r.user.initials }}</div>
+            {{ r.user.name }}
+          </div>
+        </td>
+        <td>{{ r.total }}</td>
+        <td class="text-green">{{ r.concluidas }}</td>
+        <td>{{ r.em_aberto }}</td>
+        <td>
+          {% if r.total > 0 %}
+          {% set pct = (r.concluidas / r.total * 100)|round(0)|int %}
+          <div style="display:flex;align-items:center;gap:8px">
+            <div style="flex:1;height:6px;background:var(--bg-4);border-radius:3px;overflow:hidden">
+              <div style="width:{{ pct }}%;height:100%;background:var(--green);border-radius:3px"></div>
+            </div>
+            <span class="mono text-xs">{{ pct }}%</span>
+          </div>
+          {% else %}—{% endif %}
+        </td>
+        <td class="mono">{{ r.avg_dias if r.avg_dias is not none else '—' }}{% if r.avg_dias is not none %}d{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="text-muted">Sem dados de responsáveis.</p>
+  {% endif %}
+</div>
+
+<!-- ══ POR CATEGORIA ══ -->
+<div class="report-section">
+  <h2 class="report-title">OS por Categoria</h2>
+  <table class="report-table" style="max-width:420px">
+    <thead>
+      <tr><th>Categoria</th><th>Quantidade</th></tr>
+    </thead>
+    <tbody>
+      {% for cat, cnt in por_categoria %}
+      <tr>
+        <td><span class="category-chip">{{ cat }}</span></td>
+        <td class="mono">{{ cnt }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+/* ── REPORT LAYOUT ── */
+.report-section {
+  margin-bottom: 2rem;
+}
+.report-title {
+  font-size: .85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--text-2);
+  margin-bottom: .75rem;
+  padding-bottom: .4rem;
+  border-bottom: 1px solid var(--border);
+}
+.report-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: .75rem;
+}
+.report-stat {
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: .9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+}
+.report-stat-value { font-size: 1.6rem; font-weight: 700; line-height: 1; }
+.report-stat-label { font-size: .72rem; color: var(--text-2); }
+.report-stat-green  .report-stat-value { color: var(--green); }
+.report-stat-blue   .report-stat-value { color: var(--blue); }
+.report-stat-red    .report-stat-value { color: var(--red); }
+.report-stat-yellow .report-stat-value { color: var(--yellow); }
+.report-stat-muted  .report-stat-value { color: var(--text-3); }
+
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .8rem;
+}
+.report-table th {
+  text-align: left;
+  padding: 7px 10px;
+  font-size: .7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--text-3);
+  border-bottom: 1px solid var(--border);
+}
+.report-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+.report-table tr:last-child td { border-bottom: none; }
+.report-table tr.row-overdue td { background: rgba(218,54,51,.04); }
+
+/* ── PRINT ── */
+@media print {
+  .no-print, .sidebar, .topbar, .print-actions { display: none !important; }
+  .main-content { margin-left: 0 !important; padding: 1cm !important; }
+  .print-header { display: block !important; }
+  .report-stat { border: 1px solid #ccc; }
+  .report-table th, .report-table td { border-bottom: 1px solid #ddd; color: #000 !important; }
+  .report-title { color: #333 !important; border-color: #ccc; }
+  body { background: #fff !important; color: #000 !important; }
+  .tag, .category-chip, .priority-badge { border: 1px solid #ccc !important; color: #333 !important; background: #f5f5f5 !important; }
+  .report-section { page-break-inside: avoid; }
+}
+</style>
+{% endblock %}

@@ -1,0 +1,192 @@
+{% extends 'base.html' %}
+{% block title %}{{ task.os_number }}{% endblock %}
+{% block page_title %}{{ task.os_number }}{% endblock %}
+
+{% block content %}
+<div class="detail-layout">
+  <!-- LEFT: TASK INFO -->
+  <div class="detail-main">
+    <div class="card">
+      <div class="detail-title-row">
+        <h2 class="detail-title">{{ task.title }}</h2>
+        <div class="detail-actions">
+          <a href="{{ url_for('task_edit', task_id=task.id) }}" class="btn btn-secondary btn-sm">Editar</a>
+          {% if current_user.role == 'admin' and task.status != 'cancelado' %}
+          <button class="btn btn-danger btn-sm" onclick="document.getElementById('modal-remover').style.display='flex'">Remover</button>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="detail-meta-row">
+        <span class="tag tag-{{ task.status }} tag-lg">{{ task.status_label }}</span>
+        <span class="tag tag-priority-{{ task.priority }}">{{ task.priority_label }}</span>
+        <span class="category-chip">{{ task.category }}</span>
+        {% if task.is_overdue %}
+        <span class="tag tag-danger">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          Atrasada {{ (today - task.deadline).days }}d
+        </span>
+        {% endif %}
+      </div>
+
+      {% if task.description %}
+      <div class="detail-description">{{ task.description }}</div>
+      {% else %}
+      <p class="text-muted">Sem descrição.</p>
+      {% endif %}
+    </div>
+
+    <!-- COMMENTS -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Comentários ({{ task.comments|length }})</span>
+      </div>
+
+      {% for c in task.comments %}
+      <div class="comment-item">
+        <div class="avatar-sm" style="background: {{ c.user.avatar_color }}">{{ c.user.initials }}</div>
+        <div class="comment-body">
+          <div class="comment-meta">
+            <span class="comment-author">{{ c.user.name }}</span>
+            <span class="text-muted mono text-xs">{{ c.created_at.strftime('%d/%m/%Y %H:%M') }}</span>
+          </div>
+          <p class="comment-text">{{ c.content }}</p>
+        </div>
+      </div>
+      {% endfor %}
+
+      {% if not task.comments %}
+      <p class="text-muted" style="margin-bottom:1rem">Nenhum comentário ainda.</p>
+      {% endif %}
+
+      <form method="POST" action="{{ url_for('add_comment', task_id=task.id) }}" class="comment-form">
+        <div class="avatar-sm" style="background: {{ current_user.avatar_color }}">{{ current_user.initials }}</div>
+        <div class="comment-input-wrap">
+          <textarea name="content" class="form-input" rows="2" placeholder="Adicionar comentário..." required></textarea>
+          <button type="submit" class="btn btn-primary btn-sm">Comentar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- RIGHT: META -->
+  <div class="detail-sidebar">
+    <div class="card">
+      <div class="meta-section">
+        <div class="meta-item">
+          <span class="meta-label">Responsável</span>
+          {% if task.responsible %}
+          <div class="flex-center gap-8">
+            <div class="avatar-sm" style="background: {{ task.responsible.avatar_color }}">{{ task.responsible.initials }}</div>
+            <span>{{ task.responsible.name }}</span>
+          </div>
+          {% else %}
+          <span class="text-muted">Não atribuído</span>
+          {% endif %}
+        </div>
+
+        <div class="meta-item">
+          <span class="meta-label">Prazo</span>
+          {% if task.deadline %}
+          <span class="{% if task.is_overdue %}text-danger{% elif task.days_remaining is not none and task.days_remaining <= 2 %}text-warn{% endif %}">
+            {{ task.deadline.strftime('%d/%m/%Y') }}
+            {% if task.days_remaining is not none %}
+              {% if task.days_remaining < 0 %}
+              <span class="text-xs">({{ task.days_remaining|abs }}d atraso)</span>
+              {% elif task.days_remaining == 0 %}
+              <span class="text-xs">(hoje)</span>
+              {% else %}
+              <span class="text-xs">({{ task.days_remaining }}d)</span>
+              {% endif %}
+            {% endif %}
+          </span>
+          {% else %}<span class="text-muted">Sem prazo</span>{% endif %}
+        </div>
+
+        <div class="meta-item">
+          <span class="meta-label">Criada por</span>
+          <span>{{ task.created_by.name }}</span>
+        </div>
+
+        <div class="meta-item">
+          <span class="meta-label">Criada em</span>
+          <span class="mono text-sm">{{ task.created_at.strftime('%d/%m/%Y %H:%M') }}</span>
+        </div>
+
+        {% if task.completed_at %}
+        <div class="meta-item">
+          <span class="meta-label">Concluída em</span>
+          <span class="mono text-sm text-green">{{ task.completed_at.strftime('%d/%m/%Y %H:%M') }}</span>
+        </div>
+        {% endif %}
+
+        {% if task.cancelled_at %}
+        <div class="meta-item">
+          <span class="meta-label">Cancelada em</span>
+          <span class="mono text-sm text-danger">{{ task.cancelled_at.strftime('%d/%m/%Y %H:%M') }}</span>
+        </div>
+        {% endif %}
+
+        {% if task.work_time_days is not none %}
+        <div class="meta-item">
+          <span class="meta-label">
+            {% if task.status == 'concluido' %}Tempo até conclusão
+            {% elif task.status == 'cancelado' %}Tempo até cancelamento
+            {% else %}Tempo em aberto
+            {% endif %}
+          </span>
+          <span class="mono text-sm {% if task.status == 'concluido' %}text-green{% elif task.status == 'cancelado' %}text-danger{% else %}text-warn{% endif %}">
+            {{ task.work_time_days }} dia{{ 's' if task.work_time_days != 1 }}
+          </span>
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- STATUS QUICK CHANGE -->
+      <div class="meta-section" style="border-top: 1px solid var(--border); padding-top: 1rem; margin-top: .5rem">
+        <span class="meta-label">Mover para</span>
+        <div class="status-quick">
+          {% for s, label in [('backlog','Backlog'),('em_andamento','Em Andamento'),('revisao','Revisão'),('concluido','Concluído')] %}
+          {% if s != task.status %}
+          <button class="btn btn-ghost btn-sm status-quick-btn" onclick="moveStatus('{{ s }}')">{{ label }}</button>
+          {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <a href="{{ url_for('tasks') }}" class="btn btn-ghost btn-sm" style="width:100%; text-align:center; margin-top:.5rem">← Voltar</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<!-- MODAL REMOVER/CANCELAR -->
+{% if current_user.role == 'admin' %}
+<div id="modal-remover" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:999;align-items:center;justify-content:center">
+  <div style="background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.5rem;width:360px;max-width:90vw">
+    <h3 style="margin-bottom:.5rem;font-size:1rem">O que deseja fazer com {{ task.os_number }}?</h3>
+    <p class="text-muted" style="font-size:.82rem;margin-bottom:1.25rem">Cancelar mantém o registro. Excluir remove permanentemente.</p>
+    <div style="display:flex;gap:.75rem;justify-content:flex-end;flex-wrap:wrap">
+      <button onclick="document.getElementById('modal-remover').style.display='none'" class="btn btn-ghost btn-sm">Voltar</button>
+      <form method="POST" action="{{ url_for('task_cancel', task_id=task.id) }}" style="display:inline">
+        <button type="submit" class="btn btn-secondary btn-sm">Cancelar OS</button>
+      </form>
+      <form method="POST" action="{{ url_for('task_delete', task_id=task.id) }}" onsubmit="return confirm('Excluir permanentemente?')" style="display:inline">
+        <button type="submit" class="btn btn-danger btn-sm">Excluir</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+<script>
+async function moveStatus(newStatus) {
+  const r = await fetch('/task/{{ task.id }}/status', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({status: newStatus})
+  });
+  if (r.ok) window.location.reload();
+}
+</script>
+{% endblock %}

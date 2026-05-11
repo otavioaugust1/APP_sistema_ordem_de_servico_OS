@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+{% block title %}{% if task %}Editar OS{% else %}Nova OS{% endif %}{% endblock %}
+{% block page_title %}{% if task %}Editar {{ task.os_number }}{% else %}Nova Ordem de Serviço{% endif %}{% endblock %}
+
+{% block content %}
+<div class="form-page">
+  <div class="card form-card">
+    <form method="POST" action="{% if task %}{{ url_for('task_edit', task_id=task.id) }}{% else %}{{ url_for('task_new') }}{% endif %}" class="os-form">
+
+      <div class="form-row">
+        <div class="form-group form-group-full">
+          <label class="form-label">Título <span class="required">*</span></label>
+          <input type="text" name="title" class="form-input" value="{{ task.title if task else '' }}" placeholder="Descreva brevemente a tarefa..." required autofocus>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Descrição</label>
+        <textarea name="description" class="form-input" rows="5" placeholder="Detalhamento, contexto, critérios de aceite...">{{ task.description if task else '' }}</textarea>
+      </div>
+
+      <div class="form-row form-row-3">
+        <div class="form-group">
+          <label class="form-label">Status</label>
+          <select name="status" class="form-select">
+            {% for val, lbl in [('backlog','Backlog'),('em_andamento','Em Andamento'),('revisao','Revisão'),('concluido','Concluído')] %}
+            <option value="{{ val }}" {% if task and task.status == val %}selected{% elif not task and val == 'backlog' %}selected{% endif %}>{{ lbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Prioridade</label>
+          <select name="priority" class="form-select">
+            {% for val, lbl in [('baixa','Baixa'),('media','Média'),('alta','Alta'),('urgente','Urgente')] %}
+            <option value="{{ val }}" {% if task and task.priority == val %}selected{% elif not task and val == 'media' %}selected{% endif %}>{{ lbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Categoria</label>
+          <select name="category" class="form-select">
+            {% for c in ['desenvolvimento','frontend','backend','infraestrutura','qualidade','documentação','design','reunião','outro'] %}
+            <option value="{{ c }}" {% if task and task.category == c %}selected{% endif %}>{{ c|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Responsável</label>
+          <select name="responsible_id" class="form-select">
+            <option value="">— Não atribuído —</option>
+            {% for u in users %}
+            <option value="{{ u.id }}" {% if task and task.responsible_id == u.id %}selected{% endif %}>{{ u.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Prazo</label>
+          <input type="date" name="deadline" class="form-input"
+                 value="{{ task.deadline.strftime('%Y-%m-%d') if task and task.deadline else '' }}"
+                 min="{{ today.strftime('%Y-%m-%d') if not task else '' }}">
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <a href="{{ url_for('task_detail', task_id=task.id) if task else url_for('tasks') }}" class="btn btn-ghost">Cancelar</a>
+        <button type="submit" class="btn btn-primary">
+          {% if task %}Salvar Alterações{% else %}Criar OS{% endif %}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

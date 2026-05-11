@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% block title %}Usuários{% endblock %}
+{% block page_title %}Gestão de Usuários{% endblock %}
+
+{% block content %}
+<div style="display:flex; justify-content:flex-end; margin-bottom:1rem">
+  <a href="{{ url_for('usuario_novo') }}" class="btn btn-primary btn-sm">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    Novo Usuário
+  </a>
+</div>
+
+<div class="card" style="padding:0">
+  <table class="tasks-table">
+    <thead>
+      <tr>
+        <th>Usuário</th>
+        <th>Email</th>
+        <th>Username</th>
+        <th>Perfil</th>
+        <th>OS Atribuídas</th>
+        <th>Status</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for u in users %}
+      <tr class="{% if not u.active %}row-inactive{% endif %}">
+        <td>
+          <div class="flex-center gap-8">
+            <div class="avatar-sm" style="background: {{ u.avatar_color }}; {% if not u.active %}opacity:.4{% endif %}">{{ u.initials }}</div>
+            <span {% if not u.active %}style="opacity:.5"{% endif %}>{{ u.name }}</span>
+          </div>
+        </td>
+        <td class="text-muted text-sm">{{ u.email }}</td>
+        <td class="mono text-sm">{{ u.username }}</td>
+        <td>
+          <span class="tag {% if u.role == 'admin' %}tag-priority-urgente{% elif u.role == 'dev' %}tag-em_andamento{% else %}tag-backlog{% endif %}">
+            {{ u.role }}
+          </span>
+        </td>
+        <td class="text-sm">{{ u.tasks|length }}</td>
+        <td>
+          {% if u.active %}
+          <span class="tag tag-concluido">Ativo</span>
+          {% else %}
+          <span class="tag tag-backlog">Inativo</span>
+          {% endif %}
+        </td>
+        <td>
+          <div class="flex-center gap-8">
+          {% if u.id != current_user.id %}
+          <form method="POST" action="{{ url_for('usuario_toggle', user_id=u.id) }}">
+            <button class="btn btn-ghost btn-sm">
+              {{ 'Desativar' if u.active else 'Ativar' }}
+            </button>
+          </form>
+          {% if current_user.role == 'admin' %}
+          <form method="POST" action="{{ url_for('usuario_reset_senha', user_id=u.id) }}"
+                onsubmit="return confirm('Resetar a senha de {{ u.username }} para o padrão (login+@2024)?')">
+            <button class="btn btn-ghost btn-sm" style="color:#e67e22" title="Resetar senha para padrão">
+              Resetar Senha
+            </button>
+          </form>
+          {% endif %}
+          {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

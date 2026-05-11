@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}Novo Usuário{% endblock %}
+{% block page_title %}Novo Usuário{% endblock %}
+
+{% block content %}
+<div class="form-page">
+  <div class="card form-card">
+    <form method="POST" action="{{ url_for('usuario_novo') }}" class="os-form">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Nome Completo <span class="required">*</span></label>
+          <input type="text" name="name" class="form-input" placeholder="Ex: Otávio August" required autofocus>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Username <span class="required">*</span></label>
+          <input type="text" name="username" class="form-input" placeholder="otavio" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Email <span class="required">*</span></label>
+          <input type="email" name="email" class="form-input" placeholder="usuario@dominio.com" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Senha <span class="required">*</span></label>
+          <input type="password" name="password" class="form-input" placeholder="Mínimo 6 caracteres" minlength="6" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Perfil</label>
+          <select name="role" class="form-select">
+            <option value="dev">Desenvolvedor</option>
+            <option value="viewer">Visualizador</option>
+            <option value="admin">Administrador</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Cor do avatar</label>
+          <input type="color" name="avatar_color" value="#4A90D9" class="form-input form-color">
+        </div>
+      </div>
+      <div class="form-actions">
+        <a href="{{ url_for('usuarios') }}" class="btn btn-ghost">Cancelar</a>
+        <button type="submit" class="btn btn-primary">Criar Usuário</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

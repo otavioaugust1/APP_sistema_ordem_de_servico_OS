@@ -1,0 +1,187 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<!-- KPI CARDS -->
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-icon kpi-blue">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+    </div>
+    <div class="kpi-info">
+      <span class="kpi-value" id="kpi-total">{{ total }}</span>
+      <span class="kpi-label">Total de OS</span>
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-icon kpi-green">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+    </div>
+    <div class="kpi-info">
+      <span class="kpi-value" id="kpi-concluido">{{ concluidas }}</span>
+      <span class="kpi-label">Concluídas</span>
+    </div>
+    <div class="kpi-bar">
+      <div class="kpi-bar-fill" style="width: {{ ((concluidas/total*100)|round|int) if total > 0 else 0 }}%; background: var(--green)"></div>
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-icon kpi-yellow">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+    </div>
+    <div class="kpi-info">
+      <span class="kpi-value" id="kpi-andamento">{{ em_andamento }}</span>
+      <span class="kpi-label">Em Andamento</span>
+    </div>
+  </div>
+  <div class="kpi-card kpi-alert">
+    <div class="kpi-icon kpi-red">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+    </div>
+    <div class="kpi-info">
+      <span class="kpi-value" id="kpi-atrasado">{{ atrasadas }}</span>
+      <span class="kpi-label">Atrasadas</span>
+    </div>
+    {% if atrasadas > 0 %}<div class="kpi-pulse"></div>{% endif %}
+  </div>
+</div>
+
+<div class="dashboard-grid">
+  <!-- STATUS CHART -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Distribuição por Status</span>
+    </div>
+    <div class="status-bars">
+      {% set items = [
+        ('backlog', 'Backlog', 'var(--muted)', status_counts.backlog),
+        ('em_andamento', 'Em Andamento', 'var(--blue)', status_counts.em_andamento),
+        ('revisao', 'Revisão', 'var(--yellow)', status_counts.revisao),
+        ('concluido', 'Concluído', 'var(--green)', status_counts.concluido),
+      ] %}
+      {% for key, label, color, count in items %}
+      <div class="status-bar-item">
+        <div class="status-bar-label">
+          <span>{{ label }}</span>
+          <span class="mono">{{ count }}</span>
+        </div>
+        <div class="status-bar-track">
+          <div class="status-bar-fill" style="width: {{ ((count/total*100)|round|int) if total > 0 else 0 }}%; background: {{ color }}"></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- TEAM WORKLOAD -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Carga por Desenvolvedor</span>
+      <a href="{{ url_for('tasks') }}?status=em_andamento" class="card-link">Ver todas</a>
+    </div>
+    {% if user_stats %}
+    <div class="team-list">
+      {% for item in user_stats %}
+      <div class="team-item">
+        <div class="avatar-sm" style="background: {{ item.user.avatar_color }}">{{ item.user.initials }}</div>
+        <div class="team-info">
+          <span class="team-name">{{ item.user.name }}</span>
+          <span class="team-meta mono">{{ item.count }} em andamento</span>
+        </div>
+        <div class="team-bar-wrap">
+          <div class="team-bar" style="width: {{ [item.count * 20, 100]|min }}%; background: {{ item.user.avatar_color }}"></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty-text">Nenhuma OS atribuída.</p>
+    {% endif %}
+  </div>
+
+  <!-- ALERTAS -->
+  {% if alertas or overdue_tasks %}
+  <div class="card card-span-2">
+    <div class="card-header">
+      <span class="card-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        Alertas de Prazo
+      </span>
+    </div>
+    <div class="alert-table">
+      {% for t in overdue_tasks %}
+      <a href="{{ url_for('task_detail', task_id=t.id) }}" class="alert-row alert-row-danger">
+        <div class="alert-row-os mono">{{ t.os_number }}</div>
+        <div class="alert-row-title">{{ t.title }}</div>
+        <div class="alert-row-meta">
+          {% if t.responsible %}<div class="avatar-xs" style="background: {{ t.responsible.avatar_color }}">{{ t.responsible.initials }}</div>{% endif %}
+          <span class="tag tag-danger">{{ (today - t.deadline).days }}d atraso</span>
+        </div>
+      </a>
+      {% endfor %}
+      {% for t in alertas %}
+      <a href="{{ url_for('task_detail', task_id=t.id) }}" class="alert-row alert-row-warn">
+        <div class="alert-row-os mono">{{ t.os_number }}</div>
+        <div class="alert-row-title">{{ t.title }}</div>
+        <div class="alert-row-meta">
+          {% if t.responsible %}<div class="avatar-xs" style="background: {{ t.responsible.avatar_color }}">{{ t.responsible.initials }}</div>{% endif %}
+          {% if t.days_remaining == 0 %}
+          <span class="tag tag-warn">Vence hoje</span>
+          {% elif t.days_remaining == 1 %}
+          <span class="tag tag-warn">Vence amanhã</span>
+          {% else %}
+          <span class="tag tag-warn">{{ t.days_remaining }}d restantes</span>
+          {% endif %}
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- RECENTES -->
+  <div class="card card-span-2">
+    <div class="card-header">
+      <span class="card-title">Atividade Recente</span>
+      <a href="{{ url_for('tasks') }}" class="card-link">Ver todas</a>
+    </div>
+    <div class="recent-table">
+      <div class="recent-header">
+        <span>OS</span><span>Título</span><span>Status</span><span>Responsável</span><span>Prazo</span>
+      </div>
+      {% for t in recentes %}
+      <a href="{{ url_for('task_detail', task_id=t.id) }}" class="recent-row">
+        <span class="mono text-muted">{{ t.os_number }}</span>
+        <span class="recent-title">{{ t.title }}</span>
+        <span class="tag tag-{{ t.status }}">{{ t.status_label }}</span>
+        <span>
+          {% if t.responsible %}
+          <div class="avatar-xs" style="background: {{ t.responsible.avatar_color }}" title="{{ t.responsible.name }}">{{ t.responsible.initials }}</div>
+          {% else %}<span class="text-muted">—</span>{% endif %}
+        </span>
+        <span class="mono text-sm {% if t.is_overdue %}text-danger{% endif %}">
+          {% if t.deadline %}{{ t.deadline.strftime('%d/%m/%y') }}{% else %}—{% endif %}
+        </span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Auto-refresh indicators every 30s
+setInterval(async () => {
+  try {
+    const r = await fetch('/api/indicators');
+    const d = await r.json();
+    document.getElementById('kpi-total').textContent = d.total;
+    document.getElementById('kpi-concluido').textContent = d.concluido;
+    document.getElementById('kpi-andamento').textContent = d.em_andamento;
+    document.getElementById('kpi-atrasado').textContent = d.atrasado;
+  } catch(e) {}
+}, 30000);
+</script>
+{% endblock %}
